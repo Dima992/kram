@@ -1,14 +1,15 @@
 'use client'
 
+import { DeleteItemButton } from '@/components/Cart/DeleteItemButton'
 import { Media } from '@/components/Media'
 import { NovaPoshtaSelect, type NPDelivery } from '@/components/NovaPoshtaSelect'
-import { UkrposhtaSelect, type UPDelivery } from '@/components/UkrposhtaSelect'
 import { Button } from '@/components/ui/button'
+import { UkrposhtaSelect, type UPDelivery } from '@/components/UkrposhtaSelect'
 import type { Cart, Media as MediaType, Variant } from '@/payload-types'
 import { useCart } from '@payloadcms/plugin-ecommerce/client/react'
 import { ArrowLeft, Building2, CreditCard, ShieldCheck, ShoppingBag, Zap } from 'lucide-react'
 import Link from 'next/link'
-import { usePathname } from 'next/navigation'
+import { usePathname, useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import { ThankYou } from './ThankYou'
 
@@ -36,6 +37,7 @@ type CheckoutLine = {
   quantity: number
   price: number | null
   available: boolean
+  cartItem: CartItems[number]
 }
 
 const dictionary = {
@@ -229,6 +231,7 @@ function buildLines(items: CartItems): CheckoutLine[] {
         quantity,
         price,
         available,
+        cartItem: item,
       },
     ]
   })
@@ -240,6 +243,7 @@ export function UACheckoutPage() {
 
   // Язык берём из адреса страницы: /ru/... или обычный адрес (украинский)
   const pathname = usePathname()
+  const router = useRouter()
   const lang: Lang = pathname === '/ru' || pathname.startsWith('/ru/') ? 'ru' : 'ua'
   const t = dictionary[lang]
 
@@ -271,6 +275,9 @@ export function UACheckoutPage() {
     checkoutUrl: string
   } | null>(null)
 
+  // Был ли в корзине хоть один товар на этой странице (чтобы не уводить назад при пустой корзине с самого начала)
+  const [hadItems, setHadItems] = useState(false)
+
   const lines = buildLines((cart?.items || []) as CartItems)
   const hasUnavailable = lines.some((line) => !line.available)
   const totalAmount = lines.reduce(
@@ -285,6 +292,21 @@ export function UACheckoutPage() {
     const returnedOrderId = new URLSearchParams(window.location.search).get('orderId')
     if (returnedOrderId) setCreatedOrderId(returnedOrderId)
   }, [])
+
+  useEffect(() => {
+    if (lines.length > 0) setHadItems(true)
+  }, [lines.length])
+
+  // Если покупатель удалил все товары на этой странице, возвращаем его назад.
+  // После успешного заказа не уводим: там показывается страница «Спасибо».
+  useEffect(() => {
+    if (!hadItems || lines.length > 0 || createdOrderId) return
+    if (window.history.length > 1) {
+      router.back()
+    } else {
+      router.push('/shop')
+    }
+  }, [hadItems, lines.length, createdOrderId, router])
 
   const clearError = (key: keyof FieldErrors) =>
     setErrors((current) => (current[key] ? { ...current, [key]: false } : current))
@@ -404,7 +426,7 @@ export function UACheckoutPage() {
     }
   }
 
-    if (createdOrderId) {
+  if (createdOrderId) {
     return <ThankYou orderId={createdOrderId} lang={lang} liqpayPayment={liqpayPayment} />
   }
 
@@ -805,6 +827,9 @@ export function UACheckoutPage() {
                   </div>
                   <div className="text-sm font-medium">
                     {line.available && line.price ? line.price * line.quantity : 0} ₴
+                  </div>
+                  <div className="pt-0.5">
+                    <DeleteItemButton item={line.cartItem} />
                   </div>
                 </div>
               ))}
