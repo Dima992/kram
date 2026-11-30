@@ -47,6 +47,7 @@ type FeedItem = {
   attributes: Record<string, string>
   ageGroup: string
   hasIdentifiers: boolean
+  isBundle: boolean
 }
 
 // Имя тега Google: только латиница, цифры и подчёркивание (например color, weight)
@@ -176,6 +177,12 @@ function getVariantImageURL(
 function genderOf(product: Product): string | undefined {
   const value = (product as unknown as { googleGender?: string | null }).googleGender
   return value?.trim() || undefined
+}
+
+// Комплект из нескольких разных товаров, собранный магазином (галочка в карточке товара)
+function isBundleOf(product: Product): boolean {
+  const value = (product as unknown as { googleIsBundle?: boolean | null }).googleIsBundle
+  return value === true
 }
 
 // Самая глубокая категория товара: у «Шуб» глубина больше, чем у «Жіночий одяг»
@@ -353,6 +360,7 @@ function buildItems(
   const ageGroup = product.googleAgeGroup || 'adult'
   const condition = product.googleCondition || 'new'
   const gender = genderOf(product)
+  const isBundle = isBundleOf(product)
 
   const common = {
     description,
@@ -366,6 +374,7 @@ function buildItems(
     ageGroup,
     condition,
     gender,
+    isBundle,
   }
 
   const variants = (product.variants?.docs ?? []).filter(
@@ -449,6 +458,7 @@ const renderItem = (item: FeedItem): string => `    <item>
       ${item.googleCategoryID ? `<g:google_product_category>${item.googleCategoryID}</g:google_product_category>` : ''}
       ${item.productType ? `<g:product_type>${xmlEscape(item.productType)}</g:product_type>` : ''}
       ${item.gender ? `<g:gender>${xmlEscape(item.gender)}</g:gender>` : ''}
+      ${item.isBundle ? '<g:is_bundle>yes</g:is_bundle>' : ''}
       <g:age_group>${xmlEscape(item.ageGroup)}</g:age_group>
 ${renderAttributes(item.attributes)}      <g:identifier_exists>${item.hasIdentifiers ? 'true' : 'false'}</g:identifier_exists>
     </item>

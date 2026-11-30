@@ -570,6 +570,18 @@ export const ProductsCollection: CollectionOverride = ({ defaultCollection }) =>
               },
             },
             {
+              name: 'googleIsBundle',
+              type: 'checkbox',
+              defaultValue: false,
+              label: adminLabel('Комплект (is_bundle)', 'Комплект (is_bundle)'),
+              admin: {
+                description: adminLabel(
+                  'Увімкніть, якщо комплект складаєте самі з різних товарів. Якщо комплект продає виробник одним товаром, залиште вимкненим.',
+                  'Включите, если комплект вы собираете сами из разных товаров. Если комплект продаёт производитель одним товаром, оставьте выключенным.',
+                ),
+              },
+            },
+            {
               name: 'googleStatus',
               type: 'ui',
               admin: {

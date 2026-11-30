@@ -400,6 +400,10 @@ export interface Product {
    * Для жіночого одягу зазвичай «Жіноча». Для постільного та теплиць залиште порожнім.
    */
   googleGender?: ('female' | 'male' | 'unisex') | null;
+  /**
+   * Увімкніть, якщо комплект складаєте самі з різних товарів. Якщо комплект продає виробник одним товаром, залиште вимкненим.
+   */
+  googleIsBundle?: boolean | null;
   meta?: {
     title?: string | null;
     /**
@@ -2414,6 +2418,7 @@ export interface ProductsSelect<T extends boolean = true> {
   googleAgeGroup?: T;
   googleCondition?: T;
   googleGender?: T;
+  googleIsBundle?: T;
   meta?:
     | T
     | {
