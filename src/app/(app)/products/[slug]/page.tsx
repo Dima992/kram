@@ -47,6 +47,52 @@ const idOf = (value: unknown): string | null => {
 const toList = (value: string | string[] | undefined): string[] =>
   Array.isArray(value) ? value : value ? [value] : []
 
+// Цена, которую можно отдать в разметку: число больше нуля
+const isPrice = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isFinite(value) && value > 0
+
+// Разметка цены для Google: одна цена — Offer, разные цены — AggregateOffer с минимумом и максимумом.
+// Цены берём так же, как фид: у варианта своя цена, иначе цена товара.
+const buildOffers = (product: Product, hasStock: boolean) => {
+  const availability = hasStock ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock'
+
+  const variants = ((product.variants?.docs ?? []) as unknown[]).filter(
+    (variant): variant is { priceInUAH?: number | null } =>
+      typeof variant === 'object' && variant !== null,
+  )
+
+  const offerPrices = (
+    variants.length > 0
+      ? variants.map((variant) =>
+          isPrice(variant.priceInUAH) ? variant.priceInUAH : product.priceInUAH,
+        )
+      : [product.priceInUAH]
+  ).filter(isPrice)
+
+  // Нет ни одной цены больше нуля: блок offers не отдаём
+  if (offerPrices.length === 0) return undefined
+
+  const uniquePrices = [...new Set(offerPrices)].sort((a, b) => a - b)
+
+  if (uniquePrices.length === 1) {
+    return {
+      '@type': 'Offer',
+      availability,
+      price: uniquePrices[0],
+      priceCurrency: 'UAH',
+    }
+  }
+
+  return {
+    '@type': 'AggregateOffer',
+    availability,
+    lowPrice: uniquePrices[0],
+    highPrice: uniquePrices[uniquePrices.length - 1],
+    offerCount: offerPrices.length,
+    priceCurrency: 'UAH',
+  }
+}
+
 // Оставляем и фото, и видео YouTube (у видео нет фото, поэтому раньше их отбрасывало)
 const getGallery = (product: Product) =>
   product.gallery
@@ -216,21 +262,13 @@ export default async function ProductPage({ params, searchParams }: Args) {
       })
     : product.inventory! > 0
 
-  // Цена только в гривнах. Цены в долларах и запасные варианты не используются.
-  const price = product.priceInUAH
-
   const productJsonLd = {
     name: product.title,
     '@context': 'https://schema.org',
     '@type': 'Product',
     description: product.description,
     image: metaImage?.url,
-    offers: {
-      '@type': 'AggregateOffer',
-      availability: hasStock ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
-      price: price ?? undefined,
-      priceCurrency: 'UAH',
-    },
+    offers: buildOffers(product, Boolean(hasStock)),
   }
 
   const relatedProducts =
