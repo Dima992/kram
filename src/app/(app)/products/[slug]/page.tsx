@@ -51,6 +51,29 @@ const toList = (value: string | string[] | undefined): string[] =>
 const isPrice = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value) && value > 0
 
+// Описание из редактора превращаем в обычный текст (для разметки Google нужна строка)
+function richTextToPlainText(value: unknown): string {
+  if (!value || typeof value !== 'object') return ''
+
+  const texts: string[] = []
+  const visit = (node: unknown) => {
+    if (!node || typeof node !== 'object') return
+
+    if (Array.isArray(node)) {
+      node.forEach(visit)
+      return
+    }
+
+    const record = node as Record<string, unknown>
+    if (typeof record.text === 'string') texts.push(record.text)
+    if (record.root) visit(record.root)
+    if (record.children) visit(record.children)
+  }
+
+  visit(value)
+  return texts.join(' ').replace(/\s+/g, ' ').trim()
+}
+
 // Разметка цены для Google: одна цена — Offer, разные цены — AggregateOffer с минимумом и максимумом.
 // Цены берём так же, как фид: у варианта своя цена, иначе цена товара.
 const buildOffers = (product: Product, hasStock: boolean) => {
@@ -262,11 +285,14 @@ export default async function ProductPage({ params, searchParams }: Args) {
       })
     : product.inventory! > 0
 
+  // Описание отдаём обычным текстом, без служебной структуры редактора
+  const plainDescription = richTextToPlainText(product.description)
+
   const productJsonLd = {
     name: product.title,
     '@context': 'https://schema.org',
     '@type': 'Product',
-    description: product.description,
+    description: plainDescription || undefined,
     image: metaImage?.url,
     offers: buildOffers(product, Boolean(hasStock)),
   }
