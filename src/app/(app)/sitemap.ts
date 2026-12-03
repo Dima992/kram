@@ -15,7 +15,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       overrideAccess: false,
       pagination: false,
       select: { slug: true, updatedAt: true },
-      where: { _status: { equals: 'published' } },
+      // Скрытые от покупателя страницы в карту сайта не попадают
+      where: {
+        and: [{ _status: { equals: 'published' } }, { hideFromShop: { not_equals: true } }],
+      },
     }),
     payload.find({
       collection: 'products',
@@ -24,7 +27,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       overrideAccess: false,
       pagination: false,
       select: { slug: true, updatedAt: true },
-      where: { _status: { equals: 'published' } },
+      // Скрытые от покупателя товары в карту сайта не попадают
+      where: {
+        and: [{ _status: { equals: 'published' } }, { hideFromShop: { not_equals: true } }],
+      },
     }),
   ])
 
