@@ -4,7 +4,7 @@ import type { Page } from '@/payload-types'
 import configPromise from '@payload-config'
 import type { Metadata } from 'next'
 import { draftMode, headers as getHeaders } from 'next/headers'
-import { notFound, permanentRedirect } from 'next/navigation'
+import { notFound } from 'next/navigation'
 import { getPayload } from 'payload'
 import React from 'react'
 
@@ -72,12 +72,6 @@ export async function generateMetadata({ params }: Args): Promise<Metadata> {
 export default async function StaticPage({ params }: Args) {
   const { slug } = await params
   const locale = await getLocale()
-
-  // Адрес /home дублирует главную: постоянно перенаправляем на главную (для русского — /ru)
-  if (slug === 'home') {
-    permanentRedirect(locale === 'ru' ? '/ru' : '/')
-  }
-
   const { isEnabled: draft } = await draftMode()
   const page = await findPage(slug, locale, draft)
 
