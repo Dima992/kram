@@ -11,6 +11,7 @@ import { FormBlock } from '@/blocks/Form/config'
 import { MediaBlock } from '@/blocks/MediaBlock/config'
 import { ThreeItemGrid } from '@/blocks/ThreeItemGrid/config'
 import { hero } from '@/fields/hero'
+import { adminLabel } from '@/utilities/adminLabel'
 import { generatePreviewPath } from '@/utilities/generatePreviewPath'
 import {
   MetaDescriptionField,
@@ -21,7 +22,6 @@ import {
 } from '@payloadcms/plugin-seo/fields'
 import { slugField } from 'payload'
 import { revalidateDelete, revalidatePage } from './hooks/revalidatePage'
-import { adminLabel } from '@/utilities/adminLabel'
 
 export const Pages: CollectionConfig = {
   slug: 'pages',
@@ -81,6 +81,19 @@ export const Pages: CollectionConfig = {
             return value
           },
         ],
+      },
+    },
+    {
+      name: 'hideFromShop',
+      type: 'checkbox',
+      defaultValue: false,
+      label: adminLabel('Приховати від покупця', 'Скрыть от покупателя'),
+      admin: {
+        position: 'sidebar',
+        description: adminLabel(
+          'Сторінка залишається в адмінці, але на сайті відкривається як 404.',
+          'Страница остаётся в админке, но на сайте открывается как 404.',
+        ),
       },
     },
     {
@@ -154,6 +167,7 @@ export const Pages: CollectionConfig = {
     drafts: {
       autosave: true,
     },
-    maxPerDoc: 50,
+    // Храним только последнюю сохранённую версию (опубликованный текст при этом не теряется)
+    maxPerDoc: 1,
   },
 }

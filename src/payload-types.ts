@@ -642,6 +642,10 @@ export interface Page {
   id: string;
   title: string;
   publishedOn?: string | null;
+  /**
+   * Сторінка залишається в адмінці, але на сайті відкривається як 404.
+   */
+  hideFromShop?: boolean | null;
   hero: {
     type: 'none' | 'highImpact' | 'mediumImpact' | 'lowImpact';
     richText?: {
@@ -1766,6 +1770,7 @@ export interface UsersSelect<T extends boolean = true> {
 export interface PagesSelect<T extends boolean = true> {
   title?: T;
   publishedOn?: T;
+  hideFromShop?: T;
   hero?:
     | T
     | {
