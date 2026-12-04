@@ -7,8 +7,14 @@ import AutoScroll from 'embla-carousel-auto-scroll'
 import Link from 'next/link'
 import React from 'react'
 
+// Ширина карточки на экране: на телефоне около 2/3 ширины, на ПК треть.
+// По этой подсказке браузер скачивает фото нужного размера, а не оригинал.
+const CARD_SIZES = '(min-width: 768px) 33vw, 67vw'
+
 export const CarouselClient: React.FC<{ products: Product[] }> = ({ products }) => {
-  const priced = products.filter((product) => typeof product.priceInUAH === 'number' && product.priceInUAH > 0)
+  const priced = products.filter(
+    (product) => typeof product.priceInUAH === 'number' && product.priceInUAH > 0,
+  )
   if (!priced.length) return null
 
   const carouselProducts = [...priced, ...priced, ...priced]
@@ -39,6 +45,9 @@ export const CarouselClient: React.FC<{ products: Product[] }> = ({ products }) 
                   title: product.title,
                 }}
                 media={product.meta?.image as Media}
+                // Первые карточки грузим сразу, остальные по мере прокрутки
+                priority={i < 3}
+                sizes={CARD_SIZES}
               />
             </Link>
           </CarouselItem>
