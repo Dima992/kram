@@ -2,7 +2,6 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import Script from 'next/script'
 import { useEffect, useState } from 'react'
 
 type AnalyticsProps = {
@@ -33,6 +32,28 @@ const text = {
   },
 }
 
+// Google Consent Mode v2: разрешения для Google-тегов
+const deniedConsent = {
+  ad_storage: 'denied',
+  ad_user_data: 'denied',
+  ad_personalization: 'denied',
+  analytics_storage: 'denied',
+}
+
+const grantedConsent = {
+  ad_storage: 'granted',
+  ad_user_data: 'granted',
+  ad_personalization: 'granted',
+  analytics_storage: 'granted',
+}
+
+type DataLayerWindow = { dataLayer: unknown[] }
+
+// Google требует передавать в dataLayer именно объект arguments
+function gtag() {
+  ;(window as unknown as DataLayerWindow).dataLayer.push(arguments)
+}
+
 // Записываем cookie согласия. Сервер сможет её прочитать при создании заказа
 const saveConsentCookie = (value: Consent) => {
   const maxAge = COOKIE_DAYS * 24 * 60 * 60
@@ -47,51 +68,49 @@ export function Analytics({ googleTagManagerId }: AnalyticsProps) {
   const [consent, setConsent] = useState<Consent | null>(null)
   const [ready, setReady] = useState(false)
 
-  // Читаем сохранённый выбор посетителя после загрузки страницы
   useEffect(() => {
+    const w = window as unknown as DataLayerWindow
+    w.dataLayer = w.dataLayer || []
+
     const saved = localStorage.getItem(STORAGE_KEY)
+
+    // Шаг 1: по умолчанию всё запрещено. Это записывается ДО загрузки GTM
+    gtag('consent', 'default', { ...deniedConsent, wait_for_update: 500 })
+
+    // Шаг 2: если раньше нажали «Принять все», разрешаем сразу
+    if (saved === 'all') {
+      gtag('consent', 'update', grantedConsent)
+    }
+
     if (saved === 'all' || saved === 'necessary') {
       setConsent(saved)
-      // Для тех, кто выбрал раньше: дописываем cookie, если её ещё нет
       saveConsentCookie(saved)
     }
     setReady(true)
-  }, [])
 
-  // Выбор запоминаем в браузере и в cookie, облачко больше не появляется
+    // Шаг 3: GTM загружаем всегда, но его теги видят статус согласия
+    if (googleTagManagerId && !document.getElementById('gtm-script')) {
+      w.dataLayer.push({ 'gtm.start': Date.now(), event: 'gtm.js' })
+      const script = document.createElement('script')
+      script.id = 'gtm-script'
+      script.async = true
+      script.src = `https://www.googletagmanager.com/gtm.js?id=${encodeURIComponent(googleTagManagerId)}`
+      document.head.appendChild(script)
+    }
+  }, [googleTagManagerId])
+
+  // Выбор запоминаем в браузере и в cookie, разрешения меняем, облачко закрываем
   const choose = (value: Consent) => {
     localStorage.setItem(STORAGE_KEY, value)
     saveConsentCookie(value)
+    gtag('consent', 'update', value === 'all' ? grantedConsent : deniedConsent)
     setConsent(value)
   }
-
-  const gtmID = googleTagManagerId
-    ? JSON.stringify(googleTagManagerId).replace(/</g, '\\u003c')
-    : ''
-
-  // Счётчики грузятся только после нажатия «Принять все»
-  const allowTracking = consent === 'all' && Boolean(googleTagManagerId)
 
   const t = text[locale]
 
   return (
     <>
-      {allowTracking && (
-        <Script
-          id="gtm-script"
-          strategy="lazyOnload"
-          dangerouslySetInnerHTML={{
-            __html: `
-              (function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
-              new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
-              j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
-              'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
-              })(window,document,'script','dataLayer',${gtmID});
-            `,
-          }}
-        />
-      )}
-
       {/* Облачко в правом нижнем углу: без затемнения, сайт доступен, прокрутка работает */}
       {ready && consent === null && (
         <div
