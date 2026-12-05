@@ -27,7 +27,7 @@ const orderMessages = {
     variantUnavailable: 'Обраного варіанта немає в наявності.',
     invalidAmount: 'Сума замовлення недійсна.',
     npRequired: 'Оберіть місто та відділення Нової пошти.',
-    ukrRequired: 'Оберіть населений пункт і відділення Укрпошти.',
+    ukrRequired: 'Оберіть населений пункт і відділення Укрпочти.',
     cityRequired: 'Оберіть населений пункт.',
     failedCreate: 'Не вдалося створити замовлення.',
     genericError: 'Сталася помилка при створенні замовлення.',
@@ -78,6 +78,51 @@ function isCarrier(value: unknown): value is Carrier {
 // Экранирует символы Markdown в тексте клиента, чтобы Telegram не ломал сообщение
 function escapeMarkdown(text: string) {
   return text.replace(/([_*`\[])/g, '\\$1')
+}
+
+// Достаём значение cookie по имени из заголовка Cookie
+function getCookie(cookieHeader: string | null, name: string): string | undefined {
+  if (!cookieHeader) return undefined
+  const found = cookieHeader
+    .split(';')
+    .map((part) => part.trim())
+    .find((part) => part.startsWith(`${name}=`))
+  if (!found) return undefined
+  try {
+    return decodeURIComponent(found.slice(name.length + 1))
+  } catch {
+    return undefined
+  }
+}
+
+// Данные для аналитики: только если покупатель нажал «Принять все» в баннере cookie
+function getTrackingData(req: Request) {
+  const cookieHeader = req.headers.get('cookie')
+  const consentGiven = getCookie(cookieHeader, 'cookie-consent') === 'all'
+
+  if (!consentGiven) {
+    return { consent: false }
+  }
+
+  const ip =
+    req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
+    req.headers.get('x-real-ip') ||
+    undefined
+
+  // Метки рекламы: ставятся пикселями Facebook и TikTok (только после согласия)
+  const fbp = getCookie(cookieHeader, '_fbp')
+  const fbc = getCookie(cookieHeader, '_fbc')
+  const ttp = getCookie(cookieHeader, '_ttp')
+
+  return {
+    consent: true,
+    ip: ip?.slice(0, 64),
+    userAgent: req.headers.get('user-agent')?.slice(0, 300),
+    pageURL: req.headers.get('referer')?.slice(0, 500),
+    fbp: fbp?.slice(0, 200),
+    fbc: fbc?.slice(0, 200),
+    ttp: ttp?.slice(0, 200),
+  }
 }
 
 export async function POST(req: Request) {
@@ -282,6 +327,8 @@ export async function POST(req: Request) {
         })),
         totalAmount,
         amount: totalAmount,
+        // Данные для аналитики: сохраняются только при согласии покупателя
+        tracking: getTrackingData(req),
       },
     })
 
