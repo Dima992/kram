@@ -11,7 +11,10 @@ type AnalyticsProps = {
 
 type Consent = 'all' | 'necessary'
 
+// Для localStorage (облачко на сайте) и для cookie (сервер читает при оформлении заказа)
 const STORAGE_KEY = 'cookie-consent'
+const COOKIE_NAME = 'cookie-consent'
+const COOKIE_DAYS = 180
 
 const text = {
   uk: {
@@ -30,6 +33,13 @@ const text = {
   },
 }
 
+// Записываем cookie согласия. Сервер сможет её прочитать при создании заказа
+const saveConsentCookie = (value: Consent) => {
+  const maxAge = COOKIE_DAYS * 24 * 60 * 60
+  const secure = window.location.protocol === 'https:' ? '; Secure' : ''
+  document.cookie = `${COOKIE_NAME}=${value}; path=/; max-age=${maxAge}; SameSite=Lax${secure}`
+}
+
 export function Analytics({ googleTagManagerId }: AnalyticsProps) {
   const pathname = usePathname()
   const locale = pathname === '/ru' || pathname.startsWith('/ru/') ? 'ru' : 'uk'
@@ -40,13 +50,18 @@ export function Analytics({ googleTagManagerId }: AnalyticsProps) {
   // Читаем сохранённый выбор посетителя после загрузки страницы
   useEffect(() => {
     const saved = localStorage.getItem(STORAGE_KEY)
-    if (saved === 'all' || saved === 'necessary') setConsent(saved)
+    if (saved === 'all' || saved === 'necessary') {
+      setConsent(saved)
+      // Для тех, кто выбрал раньше: дописываем cookie, если её ещё нет
+      saveConsentCookie(saved)
+    }
     setReady(true)
   }, [])
 
-  // Выбор запоминаем, облачко больше не появляется
+  // Выбор запоминаем в браузере и в cookie, облачко больше не появляется
   const choose = (value: Consent) => {
     localStorage.setItem(STORAGE_KEY, value)
+    saveConsentCookie(value)
     setConsent(value)
   }
 
