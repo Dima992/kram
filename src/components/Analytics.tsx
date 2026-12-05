@@ -49,8 +49,9 @@ const grantedConsent = {
 
 type DataLayerWindow = { dataLayer: unknown[] }
 
-// Google требует передавать в dataLayer именно объект arguments
-function gtag() {
+// Google требует передавать в dataLayer именно объект arguments, а не массив.
+// Параметры объявлены, чтобы TypeScript разрешал вызов с аргументами
+function gtag(..._args: unknown[]) {
   ;(window as unknown as DataLayerWindow).dataLayer.push(arguments)
 }
 
