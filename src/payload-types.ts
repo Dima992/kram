@@ -303,6 +303,19 @@ export interface Order {
    * Побажання клієнта. Може бути порожнім.
    */
   comment?: string | null;
+  /**
+   * Заповнюється автоматично, якщо покупець погодився на cookie. Не редагувати вручну.
+   */
+  tracking?: {
+    consent?: boolean | null;
+    ip?: string | null;
+    userAgent?: string | null;
+    pageURL?: string | null;
+    fbp?: string | null;
+    fbc?: string | null;
+    ttp?: string | null;
+    ttclid?: string | null;
+  };
   accessToken?: string | null;
   updatedAt: string;
   createdAt: string;
@@ -2543,6 +2556,18 @@ export interface OrdersSelect<T extends boolean = true> {
         address?: T;
       };
   comment?: T;
+  tracking?:
+    | T
+    | {
+        consent?: T;
+        ip?: T;
+        userAgent?: T;
+        pageURL?: T;
+        fbp?: T;
+        fbc?: T;
+        ttp?: T;
+        ttclid?: T;
+      };
   accessToken?: T;
   updatedAt?: T;
   createdAt?: T;

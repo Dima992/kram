@@ -187,6 +187,27 @@ export const Orders: CollectionConfig = {
         description: 'Побажання клієнта. Може бути порожнім.',
       },
     },
+
+    // Данные для аналитики: заполняются автоматически, только для просмотра
+    {
+      name: 'tracking',
+      type: 'group',
+      label: 'Дані для аналітики',
+      admin: {
+        description:
+          'Заповнюється автоматично, якщо покупець погодився на cookie. Не редагувати вручну.',
+      },
+      fields: [
+        { name: 'consent', type: 'checkbox', label: 'Згода на cookie', admin: { readOnly: true } },
+        { name: 'ip', type: 'text', label: 'IP покупця', admin: { readOnly: true } },
+        { name: 'userAgent', type: 'text', label: 'Браузер покупця', admin: { readOnly: true } },
+        { name: 'pageURL', type: 'text', label: 'Сторінка оформлення', admin: { readOnly: true } },
+        { name: 'fbp', type: 'text', label: 'Facebook _fbp', admin: { readOnly: true } },
+        { name: 'fbc', type: 'text', label: 'Facebook _fbc', admin: { readOnly: true } },
+        { name: 'ttp', type: 'text', label: 'TikTok _ttp', admin: { readOnly: true } },
+        { name: 'ttclid', type: 'text', label: 'TikTok ttclid', admin: { readOnly: true } },
+      ],
+    },
   ],
 
   // ХУК: срабатывает ПОСЛЕ изменения заказа. Ошибки аналитики не должны откатывать заказ.
@@ -200,32 +221,44 @@ export const Orders: CollectionConfig = {
 
         if (isConfirmedNow) {
           try {
-            const items =
-              (doc.items as Order['items'])?.flatMap((item) => {
-                const productID =
-                  typeof item.product === 'object' && item.product
-                    ? item.product.id
-                    : item.product
+            const rawItems = (doc.items ?? []) as NonNullable<Order['items']>
 
-                return typeof productID === 'string'
-                  ? [{ id: productID, quantity: item.quantity }]
-                  : []
-              }) || []
+            // Товары заказа: id, количество, цена за единицу и название
+            const items = rawItems.flatMap((item) => {
+              const productID =
+                typeof item.product === 'object' && item.product ? item.product.id : item.product
 
-            await sendServerConversion(
-              req.payload,
-              {
-                eventId: `purchase_${doc.id}`,
-                name: 'Purchase',
-                orderId: String(doc.id),
-                value: doc.totalAmount ?? doc.amount ?? 0,
-                currency: 'UAH',
-                email: doc.customerEmail,
-                phone: doc.phone || doc.shippingAddress?.phone,
-                items,
-              },
-              req.headers,
-            )
+              if (typeof productID !== 'string') return []
+
+              return [
+                {
+                  id: productID,
+                  quantity: item.quantity,
+                  price: typeof item.unitPrice === 'number' ? item.unitPrice : undefined,
+                  title: item.productTitle ?? undefined,
+                },
+              ]
+            })
+
+            // Сумма по позициям: цена × количество. Если цены нет у какой-то позиции,
+            // берём общую сумму заказа
+            const allPriced =
+              rawItems.length > 0 && rawItems.every((item) => typeof item.unitPrice === 'number')
+            const value = allPriced
+              ? rawItems.reduce((sum, item) => sum + (item.unitPrice as number) * item.quantity, 0)
+              : (doc.totalAmount ?? 0)
+
+            await sendServerConversion(req.payload, {
+              eventId: `purchase_${doc.id}`,
+              name: 'Purchase',
+              orderId: String(doc.id),
+              value,
+              currency: 'UAH',
+              email: doc.customerEmail || undefined,
+              phone: doc.phone || doc.shippingAddress?.phone || undefined,
+              items,
+            })
+            // Заголовки запроса не передаём: они принадлежат менеджеру, а не покупателю
           } catch (error) {
             // Заказ уже подтверждён. Аналитику просто логируем, без отката.
             req.payload.logger.error(
