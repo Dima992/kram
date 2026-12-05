@@ -210,7 +210,7 @@ export const Orders: CollectionConfig = {
     },
   ],
 
-   // ХУК: срабатывает ПОСЛЕ изменения заказа. Ошибки аналитики не должны откатывать заказ.
+     // ХУК: срабатывает ПОСЛЕ изменения заказа. Ошибки аналитики не должны откатывать заказ.
   hooks: {
     afterChange: [
       async ({ doc, previousDoc, req }) => {
@@ -223,16 +223,22 @@ export const Orders: CollectionConfig = {
           try {
             const rawItems = (doc.items ?? []) as NonNullable<Order['items']>
 
-            // Товары заказа: id, количество, цена за единицу и название
+            // Товары заказа. Если выбран вариант, id = товар_вариант (как в корзине)
             const items = rawItems.flatMap((item) => {
               const productID =
                 typeof item.product === 'object' && item.product ? item.product.id : item.product
-
               if (typeof productID !== 'string') return []
+
+              const variantID =
+                typeof item.variant === 'object' && item.variant ? item.variant.id : item.variant
+              const contentID =
+                typeof variantID === 'string' && variantID
+                  ? `${productID}_${variantID}`
+                  : productID
 
               return [
                 {
-                  id: productID,
+                  id: contentID,
                   quantity: item.quantity,
                   price: typeof item.unitPrice === 'number' ? item.unitPrice : undefined,
                   title: item.productTitle ?? undefined,
@@ -286,4 +292,4 @@ export const Orders: CollectionConfig = {
       },
     ],
   },
-}
+}            
