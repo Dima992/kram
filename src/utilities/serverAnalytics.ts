@@ -9,6 +9,17 @@ type ConversionItem = {
   title?: string
 }
 
+// Данные покупателя, которые сохранены в заказе при согласии на cookie
+type ConversionTracking = {
+  ip?: string
+  userAgent?: string
+  pageURL?: string
+  fbp?: string
+  fbc?: string
+  ttp?: string
+  ttclid?: string
+}
+
 type ConversionEvent = {
   eventId: string
   name: 'AddToCart' | 'Purchase'
@@ -18,6 +29,7 @@ type ConversionEvent = {
   orderId?: string
   email?: string | null
   phone?: string | null
+  tracking?: ConversionTracking
 }
 
 type RequestHeaders = Pick<Headers, 'get'>
@@ -35,22 +47,20 @@ const getUserData = (event: ConversionEvent) => {
   }
 }
 
-const getRequestContext = (headers?: RequestHeaders) => {
+// Сначала берём данные покупателя из заказа, если они есть. Иначе берём из заголовков запроса
+const getRequestContext = (headers?: RequestHeaders, tracking?: ConversionTracking) => {
   const ip =
+    tracking?.ip ||
     headers?.get('x-forwarded-for')?.split(',')[0]?.trim() ||
     headers?.get('x-real-ip') ||
     undefined
-  const userAgent = headers?.get('user-agent') || undefined
-  const pageURL = headers?.get('referer') || undefined
+  const userAgent = tracking?.userAgent || headers?.get('user-agent') || undefined
+  const pageURL = tracking?.pageURL || headers?.get('referer') || undefined
 
   return { ip, userAgent, pageURL }
 }
 
-async function sendGA4(
-  payload: Payload,
-  settings: SiteSetting,
-  event: ConversionEvent,
-) {
+async function sendGA4(payload: Payload, settings: SiteSetting, event: ConversionEvent) {
   if (!settings.ga4MeasurementId || !settings.ga4ApiSecret) {
     payload.logger.warn('GA4 conversion skipped: Measurement ID or API Secret is not configured')
     return
@@ -99,7 +109,7 @@ async function sendMeta(
     return
   }
 
-  const { ip, userAgent, pageURL } = getRequestContext(headers)
+  const { ip, userAgent, pageURL } = getRequestContext(headers, event.tracking)
   const userData = getUserData(event)
   const response = await fetch(`https://graph.facebook.com/v24.0/${settings.fbPixelId}/events`, {
     method: 'POST',
@@ -115,6 +125,9 @@ async function sendMeta(
           ...(pageURL ? { event_source_url: pageURL } : {}),
           user_data: {
             ...userData,
+            // Метки Facebook из браузера покупателя (если согласие было)
+            ...(event.tracking?.fbp ? { fbp: event.tracking.fbp } : {}),
+            ...(event.tracking?.fbc ? { fbc: event.tracking.fbc } : {}),
             ...(ip ? { client_ip_address: ip } : {}),
             ...(userAgent ? { client_user_agent: userAgent } : {}),
           },
@@ -160,8 +173,25 @@ async function sendTikTok(
   }
 
   const tiktokEventName = event.name === 'Purchase' ? 'CompletePayment' : 'AddToCart'
-  const { ip, userAgent, pageURL } = getRequestContext(headers)
+  const { ip, userAgent, pageURL } = getRequestContext(headers, event.tracking)
   const userData = getUserData(event)
+
+  // Данные пользователя TikTok: телефон, email и метка ttp из браузера
+  const tiktokUser = {
+    ...(userData.phone ? { phone_number: userData.phone } : {}),
+    ...(userData.email ? { email: userData.email } : {}),
+    ...(event.tracking?.ttp ? { ttp: event.tracking.ttp } : {}),
+  }
+
+  const context = {
+    ...(Object.keys(tiktokUser).length > 0 ? { user: tiktokUser } : {}),
+    ...(ip ? { ip } : {}),
+    ...(userAgent ? { user_agent: userAgent } : {}),
+    ...(pageURL ? { page: { url: pageURL } } : {}),
+    // Клик по рекламе TikTok (ttclid), если покупатель пришёл из рекламы
+    ...(event.tracking?.ttclid ? { ad: { callback: event.tracking.ttclid } } : {}),
+  }
+
   const response = await fetch('https://business-api.tiktok.com/open_api/v1.3/event/track/', {
     method: 'POST',
     headers: {
@@ -173,19 +203,7 @@ async function sendTikTok(
       event: tiktokEventName,
       event_id: event.eventId,
       timestamp: new Date().toISOString(),
-      context: {
-        ...(ip || userAgent || userData.phone || userData.email
-          ? {
-              user: {
-                ...(userData.phone ? { phone_number: userData.phone } : {}),
-                ...(userData.email ? { email: userData.email } : {}),
-              },
-              ...(ip ? { ip } : {}),
-              ...(userAgent ? { user_agent: userAgent } : {}),
-            }
-          : {}),
-        ...(pageURL ? { page: { url: pageURL } } : {}),
-      },
+      context,
       properties: {
         value: event.value,
         currency: event.currency,

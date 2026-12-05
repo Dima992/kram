@@ -210,7 +210,7 @@ export const Orders: CollectionConfig = {
     },
   ],
 
-  // ХУК: срабатывает ПОСЛЕ изменения заказа. Ошибки аналитики не должны откатывать заказ.
+   // ХУК: срабатывает ПОСЛЕ изменения заказа. Ошибки аналитики не должны откатывать заказ.
   hooks: {
     afterChange: [
       async ({ doc, previousDoc, req }) => {
@@ -248,6 +248,19 @@ export const Orders: CollectionConfig = {
               ? rawItems.reduce((sum, item) => sum + (item.unitPrice as number) * item.quantity, 0)
               : (doc.totalAmount ?? 0)
 
+            // Данные покупателя из заказа. Они есть только если он дал согласие на cookie
+            const tracking = doc.tracking?.consent
+              ? {
+                  ip: doc.tracking.ip ?? undefined,
+                  userAgent: doc.tracking.userAgent ?? undefined,
+                  pageURL: doc.tracking.pageURL ?? undefined,
+                  fbp: doc.tracking.fbp ?? undefined,
+                  fbc: doc.tracking.fbc ?? undefined,
+                  ttp: doc.tracking.ttp ?? undefined,
+                  ttclid: doc.tracking.ttclid ?? undefined,
+                }
+              : undefined
+
             await sendServerConversion(req.payload, {
               eventId: `purchase_${doc.id}`,
               name: 'Purchase',
@@ -257,8 +270,9 @@ export const Orders: CollectionConfig = {
               email: doc.customerEmail || undefined,
               phone: doc.phone || doc.shippingAddress?.phone || undefined,
               items,
+              tracking,
             })
-            // Заголовки запроса не передаём: они принадлежат менеджеру, а не покупателю
+            // Заголовки запроса менеджера не передаём. Используем только данные покупателя из заказа
           } catch (error) {
             // Заказ уже подтверждён. Аналитику просто логируем, без отката.
             req.payload.logger.error(
